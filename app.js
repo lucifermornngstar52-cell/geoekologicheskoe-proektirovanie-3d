@@ -207,16 +207,18 @@ function createItem(type, custom) {
   return wrap;
 }
 
-function addItem(type, x, z, rot = 0, scale = 1, silent = false, custom = null, pitch = 0, interior = null) {
+function addItem(type, x, z, rot = 0, scale = 1, silent = false, custom = null, pitch = 0, interior = null, roll = 0) {
   const wrap = createItem(type, custom);
   if (!wrap) return;
   if (interior && interior.length) wrap.userData.interior = interior.map((it) => ({ ...it }));
   wrap.userData.rot = rot;
   wrap.userData.pitch = pitch;
+  wrap.userData.roll = roll;
   wrap.userData.scale = scale;
   wrap.scale.setScalar(scale);
   wrap.userData.model.rotation.y = rot;
   wrap.userData.model.rotation.x = pitch;
+  wrap.userData.model.rotation.z = roll;
   if (wrap.userData.interior.length) restoreInterior(wrap);
   wrap.position.set(x, groundY(x, z), z);
   placeOnGround(wrap);
@@ -257,7 +259,7 @@ function canPlace(type, x, z) {
 function snap() {
   history.push(items.map((o) => ({
     type: o.userData.type, x: o.position.x, z: o.position.z,
-    rot: o.userData.rot, pitch: o.userData.pitch || 0, scale: o.userData.scale,
+    rot: o.userData.rot, pitch: o.userData.pitch || 0, roll: o.userData.roll || 0, scale: o.userData.scale,
     custom: o.userData.custom ? { ...o.userData.custom } : null,
     interior: o.userData.interior ? o.userData.interior.map((it) => ({ ...it })) : null,
   })));
@@ -267,7 +269,7 @@ function snap() {
 function restore(state) {
   items.forEach((o) => itemsGroup.remove(o));
   items = [];
-  state.forEach((s) => addItem(s.type, s.x, s.z, s.rot, s.scale, true, s.custom, s.pitch || 0, s.interior));
+  state.forEach((s) => addItem(s.type, s.x, s.z, s.rot, s.scale, true, s.custom, s.pitch || 0, s.interior, s.roll || 0));
   selected = -1;
   drawSelection();
   updateStatus();
@@ -287,6 +289,7 @@ function syncSliders() {
   if (selected < 0 || selected >= items.length) {
     $('rot').value = 0; $('rotv').textContent = '0°';
     $('pitch').value = 0; $('pitchv').textContent = '0°';
+    $('roll').value = 0; $('rollv').textContent = '0°';
     $('scl').value = 100; $('sclv').textContent = '100%';
     $('selinfo').textContent = 'ничего не выбрано';
     $('customPanel').style.display = 'none';
@@ -299,6 +302,9 @@ function syncSliders() {
   const pitchDeg = Math.round(((o.userData.pitch || 0) * 180) / Math.PI);
   $('pitch').value = pitchDeg;
   $('pitchv').textContent = pitchDeg + '°';
+  const rollDeg = Math.round(((o.userData.roll || 0) * 180) / Math.PI);
+  $('roll').value = rollDeg;
+  $('rollv').textContent = rollDeg + '°';
   $('scl').value = Math.round(o.userData.scale * 100);
   $('sclv').textContent = Math.round(o.userData.scale * 100) + '%';
   $('selinfo').textContent = CATALOG[o.userData.type].name;
@@ -357,6 +363,7 @@ function rebuildModel(o) {
   fresh.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   fresh.rotation.y = o.userData.rot;
   fresh.rotation.x = o.userData.pitch || 0;
+  fresh.rotation.z = o.userData.roll || 0;
   o.add(fresh);
   o.userData.model = fresh;
   restoreInterior(o);
@@ -614,6 +621,23 @@ $('pitch').oninput = (e) => {
   $('pitchv').textContent = e.target.value + '°';
   drawSelection();
 };
+$('roll').oninput = (e) => {
+  if (selected < 0) return;
+  const o = items[selected];
+  o.userData.roll = (Number(e.target.value) * Math.PI) / 180;
+  o.userData.model.rotation.z = o.userData.roll;
+  $('rollv').textContent = e.target.value + '°';
+  drawSelection();
+};
+$('rollL').onclick = () => nudgeRoll(-15);
+$('rollR').onclick = () => nudgeRoll(15);
+function nudgeRoll(deg) {
+  if (selected < 0) return;
+  const o = items[selected];
+  o.userData.roll = (o.userData.roll || 0) + (deg * Math.PI) / 180;
+  o.userData.model.rotation.z = o.userData.roll;
+  drawSelection();
+}
 $('rotl').onclick = () => nudgeRot(-15);
 $('rotr').onclick = () => nudgeRot(15);
 function nudgeRot(deg) {
@@ -645,7 +669,7 @@ $('export').onclick = () => {
     site,
     items: items.map((o) => ({
       type: o.userData.type, x: o.position.x, z: o.position.z,
-      rot: o.userData.rot, pitch: o.userData.pitch || 0, scale: o.userData.scale,
+      rot: o.userData.rot, pitch: o.userData.pitch || 0, roll: o.userData.roll || 0, scale: o.userData.scale,
       custom: o.userData.custom ? { ...o.userData.custom } : null,
       interior: o.userData.interior ? o.userData.interior.map((it) => ({ ...it })) : null,
     })),
@@ -664,7 +688,7 @@ $('import').onchange = async (e) => {
     rebuildTerrain();
     items.forEach((o) => itemsGroup.remove(o));
     items = [];
-    d.items.filter((o) => CATALOG[o.type]).forEach((o) => addItem(o.type, o.x, o.z, o.rot || 0, o.scale || 1, true, o.custom, o.pitch || 0, o.interior));
+    d.items.filter((o) => CATALOG[o.type]).forEach((o) => addItem(o.type, o.x, o.z, o.rot || 0, o.scale || 1, true, o.custom, o.pitch || 0, o.interior, o.roll || 0));
     fields.forEach((k) => { if (typeof d.fields[k] === 'string') $(k).value = d.fields[k]; });
     selected = -1; history = []; before = false; itemsGroup.visible = true;
     drawSelection(); score(); updateStatus();
@@ -788,6 +812,7 @@ window.__geo = {
   },
   rotDeg: (i) => items[i] ? +(items[i].userData.rot * 180 / Math.PI).toFixed(1) : null,
   pitchDeg: (i) => items[i] ? +(((items[i].userData.pitch || 0) * 180) / Math.PI).toFixed(1) : null,
+  rollDeg: (i) => items[i] ? +(((items[i].userData.roll || 0) * 180) / Math.PI).toFixed(1) : null,
   custom: (i) => items[i] ? items[i].userData.custom : null,
   mats: () => items.map((w) => {
     let withMap = 0, total = 0;

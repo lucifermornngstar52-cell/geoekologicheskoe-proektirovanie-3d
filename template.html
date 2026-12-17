@@ -58,7 +58,7 @@
   <div class="layout">
     <aside class="panel no-print">
       <h2>Конструктор</h2>
-      <div class="hint">Выберите объект и коснитесь земли. Затем тапните по объекту: двигайте, крутите ползунком поворота, наклоняйте по второй оси, меняйте размер. У зданий — этажи, цвет стен и кровли.</div>
+      <div class="hint">Выберите объект и коснитесь земли. Затем тапните по объекту: двигайте, крутите по трём осям — поворот, наклон и крен, меняйте размер. У зданий — этажи, цвет стен и кровли.</div>
       <div id="palette"></div>
     </aside>
 
@@ -92,9 +92,18 @@
           <button id="rotr">↻ +15°</button>
         </div>
         <div class="sel">
-          <label for="pitch">Наклон</label>
-          <input id="pitch" type="range" min="-60" max="60" step="1" value="0">
+          <label for="pitch">Наклон X</label>
+          <input id="pitch" type="range" min="-90" max="90" step="1" value="0">
           <span class="val" id="pitchv">0°</span>
+        </div>
+        <div class="sel">
+          <label for="roll">Крен Z</label>
+          <input id="roll" type="range" min="-180" max="180" step="1" value="0">
+          <span class="val" id="rollv">0°</span>
+        </div>
+        <div class="toolbar" style="margin:2px 0 8px">
+          <button id="rollL">⟲ −15°</button>
+          <button id="rollR">⟳ +15°</button>
         </div>
         <div class="sel">
           <label for="scl">Размер</label>
