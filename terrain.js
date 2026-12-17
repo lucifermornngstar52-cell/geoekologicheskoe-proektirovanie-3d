@@ -33,10 +33,10 @@ export function heightAt(site, x, z) {
   const n = fbm(x * 0.09 + 10, z * 0.09 + 5);
   if (site === 'river') {
     const band = Math.abs(z);
-    const channel = 1 - smoothstep(3.2, 12.5, band);
-    const bed = -2.5 * channel;
-    const banks = smoothstep(6, 20, band) * 1.9;
-    const hills = (n - 0.5) * 1.6 * smoothstep(9, 20, band);
+    const channel = 1 - smoothstep(2.2, 7.2, band);
+    const bed = -2.3 * channel;
+    const banks = smoothstep(4, 17, band) * 1.9;
+    const hills = (n - 0.5) * 1.6 * smoothstep(7, 19, band);
     return bed + banks + hills;
   }
   if (site === 'pit') {
