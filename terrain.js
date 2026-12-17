@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { detailTexture } from './textures.js';
+import { detailTexture, waterTexture } from './textures.js';
 
 const SIZE_X = 64, SIZE_Z = 44, SEG_X = 140, SEG_Z = 96;
 
@@ -106,12 +106,15 @@ export function buildWater(site) {
   if (level === null) return null;
   const geo = new THREE.PlaneGeometry(SIZE_X, SIZE_Z, 1, 1);
   geo.rotateX(-Math.PI / 2);
+  const flow = waterTexture();
+  flow.repeat.set(3, 9);
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x2f7f9c, roughness: 0.08, metalness: 0.4, transparent: true, opacity: 0.86,
+    map: flow, color: 0x9ad4e8, roughness: 0.08, metalness: 0.45, transparent: true, opacity: 0.88,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = level;
   mesh.name = 'water';
+  mesh.userData.flowSpeed = 0.055;
   return mesh;
 }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CATALOG } from './objects.js';
+import { CATALOG, INTERIOR } from './objects.js';
 import { buildTerrain, buildWater, buildSky, heightAt, SITES } from './terrain.js';
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +120,12 @@ function placeOnGround(wrap) {
 // ── Палитра ──────────────────────────────────────────────────────────
 const groups = [...new Set(Object.values(CATALOG).map((d) => d.group))];
 const pal = $('palette');
-groups.forEach((group) => {
+let interiorMode = false;
+let interiorTarget = null;
+
+function renderPalette() {
+  pal.innerHTML = '';
+  groups.forEach((group) => {
   const h = document.createElement('h3');
   h.textContent = group;
   pal.appendChild(h);
@@ -139,7 +144,42 @@ groups.forEach((group) => {
     grid.appendChild(b);
   });
   pal.appendChild(grid);
-});
+  });
+}
+
+function renderInteriorPalette() {
+  pal.innerHTML = '';
+  const h = document.createElement('h3');
+  h.textContent = 'Внутри дома';
+  pal.appendChild(h);
+  const grid = document.createElement('div');
+  grid.className = 'palette';
+  Object.entries(INTERIOR).forEach(([id, def]) => {
+    const b = document.createElement('button');
+    b.className = 'tile';
+    b.dataset.id = id;
+    b.innerHTML = `<span class="ico">${iconInterior(id)}</span><span>${def.name}</span>`;
+    b.onclick = () => {
+      tool = id === tool ? null : id;
+      document.querySelectorAll('.tile').forEach((t) => t.classList.toggle('active', t.dataset.id === tool));
+      setStatus(tool ? `Выбрано: ${def.name}. Тапни внутри дома.` : 'Мебель не выбрана.');
+    };
+    grid.appendChild(b);
+  });
+  pal.appendChild(grid);
+  const back = document.createElement('button');
+  back.className = 'tile';
+  back.style.marginTop = '10px';
+  back.innerHTML = '<span class="ico">↩</span><span>К объектам участка</span>';
+  back.onclick = () => setInteriorMode(false);
+  pal.appendChild(back);
+}
+
+function iconInterior(id) {
+  const m = { rug: '🟥', table: '🪑', chair: '🪑', sofa: '🛋️', bed: '🛏️', wardrobe: '🚪',
+    shelf: '📚', counter: '🍽️', tv: '📺', fireplace: '🔥', plant: '🪴', lamp: '🕯️' };
+  return m[id] || '•';
+}
 
 function iconFor(id) {
   const map = {
@@ -163,18 +203,21 @@ function createItem(type, custom) {
   wrap.userData.type = type;
   wrap.userData.model = model;
   wrap.userData.custom = def.custom ? { ...def.defaults, ...(custom || {}) } : null;
+  wrap.userData.interior = [];
   return wrap;
 }
 
-function addItem(type, x, z, rot = 0, scale = 1, silent = false, custom = null, pitch = 0) {
+function addItem(type, x, z, rot = 0, scale = 1, silent = false, custom = null, pitch = 0, interior = null) {
   const wrap = createItem(type, custom);
   if (!wrap) return;
+  if (interior && interior.length) wrap.userData.interior = interior.map((it) => ({ ...it }));
   wrap.userData.rot = rot;
   wrap.userData.pitch = pitch;
   wrap.userData.scale = scale;
   wrap.scale.setScalar(scale);
   wrap.userData.model.rotation.y = rot;
   wrap.userData.model.rotation.x = pitch;
+  if (wrap.userData.interior.length) restoreInterior(wrap);
   wrap.position.set(x, groundY(x, z), z);
   placeOnGround(wrap);
   itemsGroup.add(wrap);
@@ -216,6 +259,7 @@ function snap() {
     type: o.userData.type, x: o.position.x, z: o.position.z,
     rot: o.userData.rot, pitch: o.userData.pitch || 0, scale: o.userData.scale,
     custom: o.userData.custom ? { ...o.userData.custom } : null,
+    interior: o.userData.interior ? o.userData.interior.map((it) => ({ ...it })) : null,
   })));
   if (history.length > 60) history.shift();
 }
@@ -223,7 +267,7 @@ function snap() {
 function restore(state) {
   items.forEach((o) => itemsGroup.remove(o));
   items = [];
-  state.forEach((s) => addItem(s.type, s.x, s.z, s.rot, s.scale, true, s.custom, s.pitch || 0));
+  state.forEach((s) => addItem(s.type, s.x, s.z, s.rot, s.scale, true, s.custom, s.pitch || 0, s.interior));
   selected = -1;
   drawSelection();
   updateStatus();
@@ -315,6 +359,8 @@ function rebuildModel(o) {
   fresh.rotation.x = o.userData.pitch || 0;
   o.add(fresh);
   o.userData.model = fresh;
+  restoreInterior(o);
+  if (interiorMode && interiorTarget === o) setWallsTransparent(o, true);
   placeOnGround(o);
 }
 
@@ -330,8 +376,94 @@ $('floorsDown').onclick = () => {
   if (!o.userData.custom) return;
   patchCustom({ floors: Math.max(1, (o.userData.custom.floors || 1) - 1) });
 };
+$('interiorBtn').onclick = () => setInteriorMode(!interiorMode);
 $('roofPitched').onclick = () => patchCustom({ roofType: 'pitched' });
 $('roofFlat').onclick = () => patchCustom({ roofType: 'flat' });
+
+
+// ── Интерьер ─────────────────────────────────────────────────────────
+function setWallsTransparent(wrap, on) {
+  wrap.userData.model.traverse((m) => {
+    if (!m.isMesh) return;
+    const part = m.userData.part;
+    if (part !== 'wall' && part !== 'roof') return;
+    const mat = m.material;
+    if (!mat) return;
+    if (on) {
+      if (mat.userData.origOpacity === undefined) mat.userData.origOpacity = mat.opacity;
+      mat.transparent = true;
+      mat.opacity = part === 'wall' ? 0.16 : 0.1;
+      mat.depthWrite = false;
+    } else {
+      mat.transparent = false;
+      mat.opacity = mat.userData.origOpacity !== undefined ? mat.userData.origOpacity : 1;
+      mat.depthWrite = true;
+    }
+    mat.needsUpdate = true;
+  });
+}
+
+function setInteriorMode(on) {
+  if (on) {
+    if (selected < 0) { setStatus('Сначала выдели здание на участке.'); return; }
+    const o = items[selected];
+    if (!o.userData.custom) { setStatus('Интерьер доступен только для зданий.'); return; }
+    if (interiorTarget && interiorTarget !== o) setWallsTransparent(interiorTarget, false);
+    interiorTarget = o;
+    interiorMode = true;
+    setWallsTransparent(o, true);
+    renderInteriorPalette();
+    tool = null;
+    $('interiorBtn').textContent = 'Выйти из интерьера';
+    setStatus(`Внутри: ${CATALOG[o.userData.type].name}. Выбери мебель и тапни внутри дома.`);
+  } else {
+    if (interiorTarget) setWallsTransparent(interiorTarget, false);
+    interiorTarget = null;
+    interiorMode = false;
+    tool = null;
+    renderPalette();
+    $('interiorBtn').textContent = 'Украсить внутри';
+    setStatus('Режим интерьера выключен.');
+  }
+  drawSelection();
+}
+
+function placeInterior(wrap, worldPoint) {
+  const model = wrap.userData.model;
+  scene.updateMatrixWorld(true);
+  const local = model.worldToLocal(worldPoint.clone());
+  const fp = model.userData.footprint || { w: 3, d: 2.5 };
+  const limX = Math.max(0.3, fp.w / 2 - 0.45);
+  const limZ = Math.max(0.3, fp.d / 2 - 0.45);
+  const x = Math.max(-limX, Math.min(limX, local.x));
+  const z = Math.max(-limZ, Math.min(limZ, local.z));
+
+  const def = INTERIOR[tool];
+  if (!def) return;
+  const piece = def.build();
+  const rot = Math.random() * Math.PI * 2;
+  piece.position.set(x, 0.1, z);
+  piece.rotation.y = rot;
+  piece.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  model.add(piece);
+
+  if (!wrap.userData.interior) wrap.userData.interior = [];
+  wrap.userData.interior.push({ type: tool, x, z, rot });
+  setStatus(`Внутри поставлено: ${def.name}`);
+}
+
+function restoreInterior(wrap) {
+  const model = wrap.userData.model;
+  (wrap.userData.interior || []).forEach((it) => {
+    const def = INTERIOR[it.type];
+    if (!def) return;
+    const piece = def.build();
+    piece.position.set(it.x, 0.1, it.z);
+    piece.rotation.y = it.rot || 0;
+    piece.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    model.add(piece);
+  });
+}
 
 // ── Указатель ────────────────────────────────────────────────────────
 const ray = new THREE.Raycaster();
@@ -407,6 +539,15 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (dragging) { dragging = null; controls.enabled = true; }
   else if (pointerStart && !moved && !before) {
+    if (interiorMode && interiorTarget) {
+      const p = pointerPos(e);
+      if (p) {
+        if (tool) placeInterior(interiorTarget, p);
+        else setStatus('Выбери мебель в палитре слева.');
+      }
+      pointerStart = null;
+      return;
+    }
     if (tool) {
       const p = pointerPos(e);
       if (p) {
@@ -506,6 +647,7 @@ $('export').onclick = () => {
       type: o.userData.type, x: o.position.x, z: o.position.z,
       rot: o.userData.rot, pitch: o.userData.pitch || 0, scale: o.userData.scale,
       custom: o.userData.custom ? { ...o.userData.custom } : null,
+      interior: o.userData.interior ? o.userData.interior.map((it) => ({ ...it })) : null,
     })),
     fields: Object.fromEntries(fields.map((k) => [k, $(k).value])),
   };
@@ -522,7 +664,7 @@ $('import').onchange = async (e) => {
     rebuildTerrain();
     items.forEach((o) => itemsGroup.remove(o));
     items = [];
-    d.items.filter((o) => CATALOG[o.type]).forEach((o) => addItem(o.type, o.x, o.z, o.rot || 0, o.scale || 1, true, o.custom, o.pitch || 0));
+    d.items.filter((o) => CATALOG[o.type]).forEach((o) => addItem(o.type, o.x, o.z, o.rot || 0, o.scale || 1, true, o.custom, o.pitch || 0, o.interior));
     fields.forEach((k) => { if (typeof d.fields[k] === 'string') $(k).value = d.fields[k]; });
     selected = -1; history = []; before = false; itemsGroup.visible = true;
     drawSelection(); score(); updateStatus();
@@ -600,7 +742,23 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
-  if (waterMesh) waterMesh.position.y = SITES[site].water + Math.sin(t * 1.1) * 0.035;
+  if (waterMesh) {
+    waterMesh.position.y = SITES[site].water + Math.sin(t * 1.1) * 0.035;
+    const map = waterMesh.material && waterMesh.material.map;
+    if (map) {
+      const speed = waterMesh.userData.flowSpeed || 0.05;
+      map.offset.y -= dt * speed;          // течение вдоль русла
+      map.offset.x += dt * speed * 0.25;   // лёгкий снос
+    }
+  }
+  items.forEach((o) => {
+    if (o.userData.type !== 'water') return;
+    const wm = o.userData.model.userData.water;
+    if (wm && wm.material && wm.material.map) {
+      wm.material.map.offset.y -= dt * 0.03;
+      wm.material.map.offset.x += dt * 0.012;
+    }
+  });
   items.forEach((o, i) => {
     const type = o.userData.type;
     if (type === 'tree' || type === 'conifer' || type === 'bush' || type === 'wetland' || type === 'meadow') {
@@ -639,9 +797,13 @@ window.__geo = {
     return `${w.userData.type}: ${withMap}/${total}`;
   }),
   terrainMap: () => !!(terrainMesh && terrainMesh.material && terrainMesh.material.map),
+  interiorCount: (i) => (items[i] && items[i].userData.interior ? items[i].userData.interior.length : null),
+  waterOffset: () => (waterMesh && waterMesh.material.map)
+    ? [+waterMesh.material.map.offset.x.toFixed(4), +waterMesh.material.map.offset.y.toFixed(4)] : null,
 };
 
 $('date').valueAsDate = new Date();
+renderPalette();
 rebuildTerrain();
 resize();
 updateStatus();

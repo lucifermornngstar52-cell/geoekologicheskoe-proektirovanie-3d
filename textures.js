@@ -224,3 +224,64 @@ export function foliageTexture(base = '#3f7f3a') {
   }
   return finish(c, 2, 2);
 }
+
+// Плитка для пола
+export function tileTexture(base = '#d8cdb8') {
+  const { c, ctx } = canvas(256);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  const s = 64;
+  for (let y = 0; y < 256; y += s) {
+    for (let x = 0; x < 256; x += s) {
+      const d = rnd(-10, 10);
+      ctx.fillStyle = `rgb(${216 + d},${205 + d},${184 + d})`;
+      ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+    }
+  }
+  ctx.strokeStyle = 'rgba(140,126,104,0.55)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 256; i += s) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+  }
+  return finish(c, 3, 3);
+}
+
+// Ткань для мебели
+export function fabricTexture(base = '#8a6f5a') {
+  const { c, ctx } = canvas(128);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 2600; i++) {
+    const d = rnd(-14, 14);
+    ctx.fillStyle = `rgba(${138 + d},${111 + d},${90 + d},0.5)`;
+    ctx.fillRect(Math.random() * 128, Math.random() * 128, 1, rnd(1, 3));
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+  for (let i = 0; i < 128; i += 4) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 128); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(128, i); ctx.stroke();
+  }
+  return finish(c, 2, 2);
+}
+
+// Ковёр с орнаментом
+export function rugTexture(base = '#9c5b4a') {
+  const { c, ctx } = canvas(128);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(240,225,200,0.75)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 108, 108);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(20, 20, 88, 88);
+  ctx.fillStyle = 'rgba(240,225,200,0.5)';
+  for (let i = 0; i < 5; i++) {
+    for (let j = 0; j < 5; j++) {
+      ctx.beginPath();
+      ctx.arc(28 + i * 18, 28 + j * 18, 3, 0, 6.28);
+      ctx.fill();
+    }
+  }
+  return finish(c, 1, 1);
+}
