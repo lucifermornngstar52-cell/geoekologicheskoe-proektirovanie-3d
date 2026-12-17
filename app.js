@@ -153,25 +153,28 @@ function iconFor(id) {
 }
 
 // ── Объекты ──────────────────────────────────────────────────────────
-function createItem(type) {
+function createItem(type, custom) {
   const def = CATALOG[type];
   if (!def) return null;
-  const model = def.build();
+  const model = def.build(custom);
   model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const wrap = new THREE.Group();
   wrap.add(model);
   wrap.userData.type = type;
   wrap.userData.model = model;
+  wrap.userData.custom = def.custom ? { ...def.defaults, ...(custom || {}) } : null;
   return wrap;
 }
 
-function addItem(type, x, z, rot = 0, scale = 1, silent = false) {
-  const wrap = createItem(type);
+function addItem(type, x, z, rot = 0, scale = 1, silent = false, custom = null, pitch = 0) {
+  const wrap = createItem(type, custom);
   if (!wrap) return;
   wrap.userData.rot = rot;
+  wrap.userData.pitch = pitch;
   wrap.userData.scale = scale;
   wrap.scale.setScalar(scale);
   wrap.userData.model.rotation.y = rot;
+  wrap.userData.model.rotation.x = pitch;
   wrap.position.set(x, groundY(x, z), z);
   placeOnGround(wrap);
   itemsGroup.add(wrap);
@@ -211,7 +214,8 @@ function canPlace(type, x, z) {
 function snap() {
   history.push(items.map((o) => ({
     type: o.userData.type, x: o.position.x, z: o.position.z,
-    rot: o.userData.rot, scale: o.userData.scale,
+    rot: o.userData.rot, pitch: o.userData.pitch || 0, scale: o.userData.scale,
+    custom: o.userData.custom ? { ...o.userData.custom } : null,
   })));
   if (history.length > 60) history.shift();
 }
@@ -219,7 +223,7 @@ function snap() {
 function restore(state) {
   items.forEach((o) => itemsGroup.remove(o));
   items = [];
-  state.forEach((s) => addItem(s.type, s.x, s.z, s.rot, s.scale, true));
+  state.forEach((s) => addItem(s.type, s.x, s.z, s.rot, s.scale, true, s.custom, s.pitch || 0));
   selected = -1;
   drawSelection();
   updateStatus();
@@ -238,18 +242,96 @@ function drawSelection() {
 function syncSliders() {
   if (selected < 0 || selected >= items.length) {
     $('rot').value = 0; $('rotv').textContent = '0°';
+    $('pitch').value = 0; $('pitchv').textContent = '0°';
     $('scl').value = 100; $('sclv').textContent = '100%';
     $('selinfo').textContent = 'ничего не выбрано';
+    $('customPanel').style.display = 'none';
     return;
   }
   const o = items[selected];
   const deg = Math.round((o.userData.rot * 180) / Math.PI) % 360;
   $('rot').value = deg < 0 ? deg + 360 : deg;
-  $('rotv').textContent = ($('rot').value) + '°';
+  $('rotv').textContent = $('rot').value + '°';
+  const pitchDeg = Math.round(((o.userData.pitch || 0) * 180) / Math.PI);
+  $('pitch').value = pitchDeg;
+  $('pitchv').textContent = pitchDeg + '°';
   $('scl').value = Math.round(o.userData.scale * 100);
   $('sclv').textContent = Math.round(o.userData.scale * 100) + '%';
   $('selinfo').textContent = CATALOG[o.userData.type].name;
+  syncCustom(o);
 }
+
+// ── Настройка здания ─────────────────────────────────────────────────
+const WALL_TINTS = ['#e8e0d2', '#d9c9a8', '#c8b79b', '#a8b8a0', '#9fb0bd', '#c9a79a'];
+const ROOF_TINTS = ['#a8442f', '#7a4a33', '#3f5a6b', '#4a5f43', '#8a3b52', '#5a5f66'];
+
+function buildSwatches(container, colors, onPick) {
+  container.innerHTML = '';
+  colors.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'swatch';
+    b.style.background = c;
+    b.dataset.color = c;
+    b.onclick = () => onPick(c);
+    container.appendChild(b);
+  });
+}
+buildSwatches($('wallSwatches'), WALL_TINTS, (c) => patchCustom({ wall: c }));
+buildSwatches($('roofSwatches'), ROOF_TINTS, (c) => patchCustom({ roof: c }));
+
+function syncCustom(o) {
+  const panel = $('customPanel');
+  if (!o.userData.custom) { panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+  const c = o.userData.custom;
+  $('floorsVal').textContent = c.floors;
+  $('roofPitched').classList.toggle('on', c.roofType !== 'flat');
+  $('roofFlat').classList.toggle('on', c.roofType === 'flat');
+  document.querySelectorAll('#wallSwatches .swatch').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.color === c.wall);
+  });
+  document.querySelectorAll('#roofSwatches .swatch').forEach((b) => {
+    b.classList.toggle('sel', b.dataset.color === c.roof);
+  });
+}
+
+function patchCustom(patch) {
+  if (selected < 0) return;
+  const o = items[selected];
+  if (!o.userData.custom) return;
+  snap();
+  o.userData.custom = { ...o.userData.custom, ...patch };
+  rebuildModel(o);
+  drawSelection();
+}
+
+// Пересобрать модель здания с новыми параметрами, сохранив место и поворот
+function rebuildModel(o) {
+  const model = o.userData.model;
+  o.remove(model);
+  const fresh = CATALOG[o.userData.type].build(o.userData.custom);
+  fresh.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  fresh.rotation.y = o.userData.rot;
+  fresh.rotation.x = o.userData.pitch || 0;
+  o.add(fresh);
+  o.userData.model = fresh;
+  placeOnGround(o);
+}
+
+$('floorsUp').onclick = () => {
+  if (selected < 0) return;
+  const o = items[selected];
+  if (!o.userData.custom) return;
+  patchCustom({ floors: Math.min(4, (o.userData.custom.floors || 1) + 1) });
+};
+$('floorsDown').onclick = () => {
+  if (selected < 0) return;
+  const o = items[selected];
+  if (!o.userData.custom) return;
+  patchCustom({ floors: Math.max(1, (o.userData.custom.floors || 1) - 1) });
+};
+$('roofPitched').onclick = () => patchCustom({ roofType: 'pitched' });
+$('roofFlat').onclick = () => patchCustom({ roofType: 'flat' });
 
 // ── Указатель ────────────────────────────────────────────────────────
 const ray = new THREE.Raycaster();
@@ -383,6 +465,14 @@ $('rot').oninput = (e) => {
   $('rotv').textContent = e.target.value + '°';
   drawSelection();
 };
+$('pitch').oninput = (e) => {
+  if (selected < 0) return;
+  const o = items[selected];
+  o.userData.pitch = (Number(e.target.value) * Math.PI) / 180;
+  o.userData.model.rotation.x = o.userData.pitch;
+  $('pitchv').textContent = e.target.value + '°';
+  drawSelection();
+};
 $('rotl').onclick = () => nudgeRot(-15);
 $('rotr').onclick = () => nudgeRot(15);
 function nudgeRot(deg) {
@@ -414,7 +504,8 @@ $('export').onclick = () => {
     site,
     items: items.map((o) => ({
       type: o.userData.type, x: o.position.x, z: o.position.z,
-      rot: o.userData.rot, scale: o.userData.scale,
+      rot: o.userData.rot, pitch: o.userData.pitch || 0, scale: o.userData.scale,
+      custom: o.userData.custom ? { ...o.userData.custom } : null,
     })),
     fields: Object.fromEntries(fields.map((k) => [k, $(k).value])),
   };
@@ -431,7 +522,7 @@ $('import').onchange = async (e) => {
     rebuildTerrain();
     items.forEach((o) => itemsGroup.remove(o));
     items = [];
-    d.items.filter((o) => CATALOG[o.type]).forEach((o) => addItem(o.type, o.x, o.z, o.rot || 0, o.scale || 1, true));
+    d.items.filter((o) => CATALOG[o.type]).forEach((o) => addItem(o.type, o.x, o.z, o.rot || 0, o.scale || 1, true, o.custom, o.pitch || 0));
     fields.forEach((k) => { if (typeof d.fields[k] === 'string') $(k).value = d.fields[k]; });
     selected = -1; history = []; before = false; itemsGroup.visible = true;
     drawSelection(); score(); updateStatus();
@@ -538,6 +629,16 @@ window.__geo = {
     return +(Math.acos(Math.min(1, up.y)) * 180 / Math.PI).toFixed(2);
   },
   rotDeg: (i) => items[i] ? +(items[i].userData.rot * 180 / Math.PI).toFixed(1) : null,
+  pitchDeg: (i) => items[i] ? +(((items[i].userData.pitch || 0) * 180) / Math.PI).toFixed(1) : null,
+  custom: (i) => items[i] ? items[i].userData.custom : null,
+  mats: () => items.map((w) => {
+    let withMap = 0, total = 0;
+    w.userData.model.traverse((m) => {
+      if (m.isMesh) { total++; if (m.material && m.material.map) withMap++; }
+    });
+    return `${w.userData.type}: ${withMap}/${total}`;
+  }),
+  terrainMap: () => !!(terrainMesh && terrainMesh.material && terrainMesh.material.map),
 };
 
 $('date').valueAsDate = new Date();

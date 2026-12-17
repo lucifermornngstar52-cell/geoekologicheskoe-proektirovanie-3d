@@ -1,10 +1,38 @@
 import * as THREE from 'three';
 
+import * as TX from './textures.js';
+
 const M = (c, r = 0.9, m = 0.0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+
+// Текстуры создаются один раз и переиспользуются всеми объектами
+const TEX = {};
+function tex(name, factory, rx, ry) {
+  if (!TEX[name]) { TEX[name] = factory(); if (rx) TEX[name].repeat.set(rx, ry); }
+  return TEX[name];
+}
+const T = {
+  wood: () => tex('wood', () => TX.woodTexture('#a97544'), 2, 2),
+  woodDark: () => tex('woodDark', () => TX.woodTexture('#8b6239'), 2, 2),
+  gravel: () => tex('gravel', () => TX.gravelTexture(), 2, 4),
+  roof: () => tex('roof', () => TX.roofTexture('#a8442f'), 2, 2),
+  metal: () => tex('metal', () => TX.metalTexture('#8d9498'), 2, 2),
+  plaster: () => tex('plaster', () => TX.plasterTexture('#e6ddcf'), 2, 2),
+  brick: () => tex('brick', () => TX.brickTexture('#b4674e'), 2, 2),
+  soil: () => tex('soil', () => TX.soilTexture('#6b4a2e'), 2, 2),
+  bark: () => tex('bark', () => TX.barkTexture(), 1, 2),
+  foliage: () => tex('foliage', () => TX.foliageTexture('#3f7f3a'), 2, 2),
+  foliageDark: () => tex('foliageDark', () => TX.foliageTexture('#2f6b3a'), 2, 2),
+  grass: () => tex('grass', () => TX.grassTexture(), 3, 3),
+  water: () => tex('water', () => TX.waterTexture(), 5, 5),
+};
+
+function textured(map, color = 0xffffff, roughness = 0.9, metalness = 0) {
+  return new THREE.MeshStandardMaterial({ map, color, roughness, metalness });
+}
 
 function trunk(h, r) {
   const g = new THREE.CylinderGeometry(r * 0.75, r, h, 8);
-  const m = new THREE.Mesh(g, M(0x6b4a2f, 0.95));
+  const m = new THREE.Mesh(g, textured(T.bark(), 0x8a6142, 0.95));
   m.position.y = h / 2; m.castShadow = true; return m;
 }
 
@@ -12,7 +40,7 @@ function conifer(s) {
   const g = new THREE.Group();
   g.add(trunk(1.6 * s, 0.16 * s));
   for (let i = 0; i < 3; i++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry((1.15 - i * 0.28) * s, 1.7 * s, 9), M(0x2f6b3a, 0.95));
+    const cone = new THREE.Mesh(new THREE.ConeGeometry((1.15 - i * 0.28) * s, 1.7 * s, 9), textured(T.foliageDark(), 0x4f8a4a, 0.95));
     cone.position.y = (1.6 + i * 0.85) * s; cone.castShadow = true; g.add(cone);
   }
   return g;
@@ -24,7 +52,7 @@ function deciduous(s, leafColor = 0x4f8f43) {
   const crown = new THREE.Group();
   const spec = [[0, 2.5, 0, 1.15], [0.62, 2.15, 0.2, 0.78], [-0.6, 2.2, -0.25, 0.82], [0.1, 2.05, 0.6, 0.7]];
   spec.forEach(([x, y, z, r]) => {
-    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), M(leafColor, 0.95));
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), textured(T.foliage(), leafColor, 0.95));
     b.position.set(x * s, y * s, z * s); b.castShadow = true; crown.add(b);
   });
   g.add(crown);
@@ -35,14 +63,14 @@ function bush(s, color = 0x4b8b3f) {
   const g = new THREE.Group();
   [[0, 0.42, 0, 0.62], [0.5, 0.34, 0.15, 0.45], [-0.45, 0.36, -0.12, 0.5], [0.1, 0.32, -0.45, 0.4]]
     .forEach(([x, y, z, r]) => {
-      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), M(color, 0.95));
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), textured(T.foliage(), color, 0.95));
       b.position.set(x * s, y * s, z * s); b.castShadow = true; g.add(b);
     });
   return g;
 }
 
 function flatPatch(color, r = 2.2, h = 0.06, rough = 1) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), M(color, rough));
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 28), textured(T.grass(), color, rough));
   m.position.y = h / 2; m.receiveShadow = true; return m;
 }
 
@@ -53,7 +81,7 @@ function mound(color, r, h) {
 
 function bench(s) {
   const g = new THREE.Group();
-  const wood = M(0xa97544, 0.85), metal = M(0x3d4a4d, 0.7, 0.35);
+  const wood = textured(T.wood(), 0xa97544, 0.85), metal = M(0x3d4a4d, 0.7, 0.35);
   const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.52), wood);
   seat.position.y = 0.48; seat.castShadow = true; g.add(seat);
   const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.09), wood);
@@ -67,12 +95,12 @@ function bench(s) {
 
 function gazebo(s) {
   const g = new THREE.Group();
-  const wood = M(0x9c6b3f, 0.85);
+  const wood = textured(T.wood(), 0x9c6b3f, 0.85);
   [[-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]].forEach(([x, z]) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.1, 0.14), wood);
     p.position.set(x, 1.05, z); p.castShadow = true; g.add(p);
   });
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.05, 4), M(0xa8442f, 0.85));
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.75, 1.05, 4), textured(T.roof(), 0xa8442f, 0.8));
   roof.position.y = 2.62; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
   const floor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 2.2), M(0xb08a5c, 0.95));
   floor.position.y = 0.06; floor.receiveShadow = true; g.add(floor);
@@ -103,14 +131,14 @@ function lamp(s) {
 
 function path(s) {
   const g = new THREE.Group();
-  const m = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 4.4), M(0xd8c49a, 0.98));
+  const m = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 4.4), textured(T.gravel(), 0xd8c49a, 0.98));
   m.position.y = 0.04; m.receiveShadow = true; g.add(m);
   return g;
 }
 
 function bridge(s) {
   const g = new THREE.Group();
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 4.2), M(0xa5794a, 0.9));
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 4.2), textured(T.wood(), 0xa5794a, 0.9));
   deck.position.y = 0.55; deck.castShadow = true; g.add(deck);
   [-0.62, 0.62].forEach((x) => {
     [-1.9, 1.9].forEach((z) => {
@@ -125,7 +153,7 @@ function bridge(s) {
 
 function pergola(s) {
   const g = new THREE.Group();
-  const wood = M(0x9d7245, 0.88);
+  const wood = textured(T.woodDark(), 0x9d7245, 0.88);
   [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, z]) => {
     const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood);
     p.position.set(x, 1.1, z); p.castShadow = true; g.add(p);
@@ -216,7 +244,7 @@ function geotextile(s) {
 function waterBody(s) {
   const g = new THREE.Group();
   const water = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 0.12, 32), new THREE.MeshStandardMaterial({
-    color: 0x3f9fc4, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.88,
+    map: T.water(), color: 0x8fd4ea, roughness: 0.12, metalness: 0.3, transparent: true, opacity: 0.9,
   }));
   water.position.y = 0.06; water.receiveShadow = true; g.add(water);
   const shore = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.13, 8, 32), M(0xb5a882, 1));
@@ -249,6 +277,184 @@ function meadow(s) {
     f.position.set(Math.cos(a) * r, 0.14 + Math.random() * 0.12, Math.sin(a) * r);
     g.add(f);
   }
+  return g;
+}
+
+
+// ── Здания с настраиваемыми параметрами ─────────────────────────────
+const WALL_TINTS = ['#e8e0d2', '#d9c9a8', '#c8b79b', '#a8b8a0', '#9fb0bd', '#c9a79a'];
+const ROOF_TINTS = ['#a8442f', '#7a4a33', '#3f5a6b', '#4a5f43', '#8a3b52', '#5a5f66'];
+
+function windowPane(w, h) {
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), new THREE.MeshStandardMaterial({
+    color: 0x9fc8dd, roughness: 0.15, metalness: 0.5, emissive: 0x2a4653, emissiveIntensity: 0.35,
+  }));
+}
+
+function pitchedRoof(w, d, rise, mat) {
+  const g = new THREE.Group();
+  const slope = Math.hypot(d / 2, rise);
+  const angle = Math.atan2(rise, d / 2);
+  [1, -1].forEach((side) => {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.12, slope + 0.2), mat);
+    panel.position.set(0, rise / 2, (side * d) / 4);
+    panel.rotation.x = -side * angle;
+    panel.castShadow = true;
+    panel.receiveShadow = true;
+    g.add(panel);
+  });
+  const gableMat = new THREE.MeshStandardMaterial({ color: 0xd8cfbe, roughness: 0.9 });
+  [1, -1].forEach((side) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-w / 2, 0);
+    shape.lineTo(w / 2, 0);
+    shape.lineTo(0, rise);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false });
+    const gable = new THREE.Mesh(geo, gableMat);
+    gable.position.set(0, 0, (side * d) / 2 - 0.04);
+    gable.castShadow = true;
+    g.add(gable);
+  });
+  return g;
+}
+
+function makeBuilding(custom) {
+  const c = custom || {};
+  const kind = c.kind || 'house';
+  const floors = Math.max(1, Math.min(4, c.floors || 2));
+  const wallTint = c.wall || WALL_TINTS[0];
+  const roofTint = c.roof || ROOF_TINTS[0];
+  const roofType = c.roofType || 'pitched';
+  const g = new THREE.Group();
+
+  const spec = {
+    house: { w: 3.6, d: 3.0, fh: 1.6, wallMap: T.plaster, wallRough: 0.88 },
+    school: { w: 6.2, d: 4.2, fh: 1.7, wallMap: T.brick, wallRough: 0.92 },
+    workshop: { w: 4.0, d: 3.0, fh: 1.6, wallMap: T.brick, wallRough: 0.92 },
+    barn: { w: 4.4, d: 3.2, fh: 1.5, wallMap: T.woodDark, wallRough: 0.9 },
+    cafe: { w: 3.8, d: 3.2, fh: 1.6, wallMap: T.plaster, wallRough: 0.88 },
+    guard: { w: 2.4, d: 2.2, fh: 1.5, wallMap: T.plaster, wallRough: 0.88 },
+    greenhouse: { w: 4.0, d: 2.6, fh: 1.4, wallMap: null, wallRough: 0.3 },
+  }[kind] || { w: 3.6, d: 3.0, fh: 1.6, wallMap: T.plaster, wallRough: 0.88 };
+
+  const h = floors * spec.fh;
+  const wallMat = spec.wallMap
+    ? textured(spec.wallMap(), wallTint, spec.wallRough)
+    : new THREE.MeshStandardMaterial({ color: 0xbfe0e6, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.42 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(spec.w, h, spec.d), wallMat);
+  body.position.y = h / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+
+  // окна по этажам на двух фасадах
+  const winW = Math.min(0.85, spec.w / 4);
+  for (let f = 0; f < floors; f++) {
+    const y = spec.fh * (f + 0.55);
+    const count = Math.max(1, Math.round(spec.w / 1.8));
+    for (let i = 0; i < count; i++) {
+      const x = -spec.w / 2 + (spec.w / (count + 1)) * (i + 1);
+      [1, -1].forEach((side) => {
+        const win = windowPane(winW, 0.72);
+        win.position.set(x, y, (side * spec.d) / 2 + side * 0.03);
+        g.add(win);
+      });
+    }
+  }
+
+  // дверь
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.5, 0.1), textured(T.woodDark(), 0x6b4a2f, 0.85));
+  door.position.set(0, 0.75, spec.d / 2 + 0.03);
+  door.castShadow = true;
+  g.add(door);
+
+  // кровля
+  const roofMat = textured(roofType === 'flat' ? T.metal() : T.roof(), roofTint, 0.8, roofType === 'flat' ? 0.45 : 0.05);
+  if (roofType === 'flat') {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(spec.w + 0.4, 0.16, spec.d + 0.4), roofMat);
+    slab.position.y = h + 0.08;
+    slab.castShadow = true;
+    g.add(slab);
+    const parapetMat = new THREE.MeshStandardMaterial({ color: 0xcfc7b8, roughness: 0.9 });
+    [[0, spec.d / 2 + 0.18, spec.w + 0.4, 0.18], [0, -spec.d / 2 - 0.18, spec.w + 0.4, 0.18]].forEach(([x, z, w, d]) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, d), parapetMat);
+      p.position.set(x, h + 0.3, z);
+      p.castShadow = true;
+      g.add(p);
+    });
+  } else {
+    const roof = pitchedRoof(spec.w, spec.d, Math.min(1.4, spec.w * 0.32), roofMat);
+    roof.position.y = h;
+    g.add(roof);
+  }
+
+  // индивидуальные детали
+  if (kind === 'greenhouse') {
+    const frameMat = textured(T.metal(), 0xc9d3d6, 0.5, 0.6);
+    for (let i = 0; i <= 4; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.07, h, 0.07), frameMat);
+      rib.position.set(-spec.w / 2 + (spec.w / 4) * i, h / 2, spec.d / 2);
+      g.add(rib);
+      const rib2 = rib.clone();
+      rib2.position.z = -spec.d / 2;
+      g.add(rib2);
+    }
+    const beds = new THREE.Mesh(new THREE.BoxGeometry(spec.w - 0.6, 0.3, spec.d - 0.9), textured(T.soil(), 0x6b4a2e, 0.98));
+    beds.position.y = 0.15;
+    beds.receiveShadow = true;
+    g.add(beds);
+  }
+  if (kind === 'cafe') {
+    const awningMat = new THREE.MeshStandardMaterial({ color: 0xc85a4a, roughness: 0.85, side: THREE.DoubleSide });
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(spec.w - 0.2, 0.06, 1.0), awningMat);
+    awning.position.set(0, 1.95, spec.d / 2 + 0.5);
+    awning.rotation.x = -0.22;
+    awning.castShadow = true;
+    g.add(awning);
+  }
+  if (kind === 'school') {
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 8), M(0x9aa4a8, 0.6, 0.5));
+    flagPole.position.set(spec.w / 2 - 0.4, 1.6, spec.d / 2 + 0.4);
+    flagPole.castShadow = true;
+    g.add(flagPole);
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.03), M(0x4aa3c8, 0.8));
+    flag.position.set(spec.w / 2 - 0.05, 2.9, spec.d / 2 + 0.4);
+    g.add(flag);
+  }
+  if (kind === 'barn') {
+    const doorMat = textured(T.wood(), 0x8b5e34, 0.88);
+    const big = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.7, 0.1), doorMat);
+    big.position.set(0, 0.85, spec.d / 2 + 0.04);
+    big.castShadow = true;
+    g.add(big);
+  }
+
+  return g;
+}
+
+function waterTower() {
+  const g = new THREE.Group();
+  const metal = textured(T.metal(), 0x8d9498, 0.5, 0.5);
+  [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 8), metal);
+    leg.position.set(x, 1.6, z);
+    leg.rotation.z = x > 0 ? -0.06 : 0.06;
+    leg.castShadow = true;
+    g.add(leg);
+  });
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 1.5, 18), textured(T.metal(), 0xa9b3b8, 0.45, 0.5));
+  tank.position.y = 3.9;
+  tank.castShadow = true;
+  g.add(tank);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.2, 0.5, 18), M(0x6f7a7f, 0.6, 0.4));
+  cap.position.y = 4.9;
+  cap.castShadow = true;
+  g.add(cap);
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.2, 8), metal);
+  pipe.position.set(0.9, 1.6, 0.9);
+  g.add(pipe);
   return g;
 }
 
@@ -291,4 +497,27 @@ export const CATALOG = {
   viewpoint: { group: 'Рекреационная зона', name: 'Смотровая площадка', build: viewpoint, base: 1.0 },
   playground:{ group: 'Рекреационная зона', name: 'Детская площадка', build: playground, base: 1.0 },
   sign:      { group: 'Рекреационная зона', name: 'Информационный стенд', build: sign, base: 1.0 },
+
+  house:      { group: 'Здания', name: 'Жилой дом', custom: true,
+    defaults: { kind: 'house', floors: 2, wall: WALL_TINTS[0], roof: ROOF_TINTS[0], roofType: 'pitched' },
+    build: (c) => makeBuilding({ ...{ kind: 'house', floors: 2, wall: WALL_TINTS[0], roof: ROOF_TINTS[0], roofType: 'pitched' }, ...(c || {}) }) },
+  school:     { group: 'Здания', name: 'Школа', custom: true,
+    defaults: { kind: 'school', floors: 2, wall: '#c8b79b', roof: '#5a5f66', roofType: 'flat' },
+    build: (c) => makeBuilding({ ...{ kind: 'school', floors: 2, wall: '#c8b79b', roof: '#5a5f66', roofType: 'flat' }, ...(c || {}) }) },
+  cafe:       { group: 'Здания', name: 'Кафе', custom: true,
+    defaults: { kind: 'cafe', floors: 1, wall: '#d9c9a8', roof: '#7a4a33', roofType: 'pitched' },
+    build: (c) => makeBuilding({ ...{ kind: 'cafe', floors: 1, wall: '#d9c9a8', roof: '#7a4a33', roofType: 'pitched' }, ...(c || {}) }) },
+  workshop:   { group: 'Здания', name: 'Мастерская', custom: true,
+    defaults: { kind: 'workshop', floors: 1, wall: '#9fb0bd', roof: '#3f5a6b', roofType: 'flat' },
+    build: (c) => makeBuilding({ ...{ kind: 'workshop', floors: 1, wall: '#9fb0bd', roof: '#3f5a6b', roofType: 'flat' }, ...(c || {}) }) },
+  barn:       { group: 'Здания', name: 'Амбар', custom: true,
+    defaults: { kind: 'barn', floors: 1, wall: '#c8b79b', roof: '#7a4a33', roofType: 'pitched' },
+    build: (c) => makeBuilding({ ...{ kind: 'barn', floors: 1, wall: '#c8b79b', roof: '#7a4a33', roofType: 'pitched' }, ...(c || {}) }) },
+  greenhouse: { group: 'Здания', name: 'Теплица', custom: true,
+    defaults: { kind: 'greenhouse', floors: 1, wall: '#bfe0e6', roof: '#bfe0e6', roofType: 'pitched' },
+    build: (c) => makeBuilding({ ...{ kind: 'greenhouse', floors: 1, wall: '#bfe0e6', roof: '#bfe0e6', roofType: 'pitched' }, ...(c || {}) }) },
+  guard:      { group: 'Здания', name: 'Сторожка', custom: true,
+    defaults: { kind: 'guard', floors: 1, wall: '#e8e0d2', roof: '#8a3b52', roofType: 'pitched' },
+    build: (c) => makeBuilding({ ...{ kind: 'guard', floors: 1, wall: '#e8e0d2', roof: '#8a3b52', roofType: 'pitched' }, ...(c || {}) }) },
+  tower:      { group: 'Здания', name: 'Водонапорная башня', build: waterTower },
 };

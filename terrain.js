@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { detailTexture } from './textures.js';
 
 const SIZE_X = 64, SIZE_Z = 44, SEG_X = 140, SEG_Z = 96;
 
@@ -93,7 +94,7 @@ export function buildTerrain(site) {
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detailTexture(), roughness: 0.96, metalness: 0 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.name = 'terrain';
